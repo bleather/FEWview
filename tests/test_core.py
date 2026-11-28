@@ -9,6 +9,7 @@ from fewview._core import (
     _PRIMARY_HALO_SCALE,
     _SECONDARY_BODY_SCALE,
     _WaveformPanelRenderer,
+    _add_contour_render,
     _add_glowing_trail,
     _apply_camera_offset,
     _camera_angle_vectors,
@@ -18,6 +19,7 @@ from fewview._core import (
     _prepare_display_trajectory,
     _resolve_body_radii,
     _resolve_opacity,
+    _resolve_opacity_profile,
     _resolve_opacity_unit_distance,
     _resolve_volume_presentation,
     _set_polyline_points,
@@ -329,6 +331,46 @@ class VisualizationTest(unittest.TestCase):
         self.assertGreater(int(opacity[np.searchsorted(values, 0.70)]), 0)
         self.assertTrue(np.all(np.diff(opacity.astype(int)) >= 0))
         self.assertGreaterEqual(int(opacity[-1]), int(0.5 * 255) - 1)
+
+    def test_energy_flux_defaults_to_layers_and_respects_explicit_profiles(self):
+        for fallback in ("soft", "shells"):
+            self.assertEqual(_resolve_opacity_profile("energy_flux", None, fallback), "flux_layers")
+            self.assertEqual(_resolve_opacity_profile("plus", None, fallback), fallback)
+        for profile in ("soft", "bands", "flux", "flux_layers"):
+            self.assertEqual(_resolve_opacity_profile("energy_flux", profile), profile)
+
+    def test_flux_layers_show_separate_levels_relative_to_common_reference(self):
+        flux = np.array([0.0, 1e-6, 1e-3, 1e-2, 0.1, 1.0, 10.0])
+        display, limits = _normalize_render_field(
+            flux, "energy_flux", scale=1.0, opacity_profile="flux_layers"
+        )
+        np.testing.assert_allclose(display, [-30, -30, -30, -20, -10, 0, 0])
+        self.assertEqual(limits, (-30.0, 0.0))
+        opacity = _wavefront_opacity_transfer(
+            "energy_flux", n_colors=301, maximum_opacity=0.3, profile="flux_layers"
+        )
+        peaks = opacity[[90, 150, 210, 270]].astype(int)
+        self.assertEqual(opacity[0], 0)
+        self.assertTrue(np.all(np.diff(peaks) > 0))
+        self.assertTrue(np.all(opacity[[120, 180, 240]] < peaks[:-1] / 4))
+
+    def test_flux_contours_have_four_surfaces_and_visible_byte_opacity(self):
+        import pyvista as pv
+
+        grid = pv.ImageData(dimensions=(8, 8, 8))
+        flux = np.broadcast_to(np.geomspace(1e-3, 1.0, 8), (8, 8, 8))
+        plotter = MagicMock()
+        _add_contour_render(
+            plotter, grid, flux, component="energy_flux", color_scheme="ice",
+            color_exposure=1.0, opacity=0.5, show_scalar_bar=True,
+            opacity_profile="flux_layers",
+        )
+        mesh, = plotter.add_mesh.call_args.args
+        levels = np.unique(mesh["Relative flux (dB)"])
+        np.testing.assert_allclose(levels, [-21, -15, -9, -3])
+        alpha = plotter.add_mesh.call_args.kwargs["opacity"]
+        self.assertEqual(alpha.dtype, np.uint8)
+        self.assertEqual(alpha.max(), 128)
 
     def test_flux_profile_threshold_and_gamma_validation(self):
         with self.assertRaisesRegex(ValueError, "flux_gamma"):

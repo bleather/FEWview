@@ -14,6 +14,16 @@ class ClusterCameraFlagTests(unittest.TestCase):
         argv = ["modes.npz", "--frames", "120", "--segments", "4"] + extra
         return cluster_job.build_parser().parse_args(argv)
 
+    def test_cluster_flux_default_and_explicit_profile_reach_worker(self):
+        for extra, expected in [
+            ([], "shells"), (["--component", "energy_flux"], "flux_layers"),
+            (["--component", "energy_flux", "--opacity-profile", "flux"], "flux"),
+        ]:
+            args = self._job_args(extra)
+            worker = cluster_job._worker_arguments(args, Path("modes.npz"), Path("segments"))
+            segment = cluster_segment.build_parser().parse_args(worker + ["--segment-index", "0"])
+            self.assertEqual(segment.opacity_profile, expected)
+
     def test_worker_arguments_forward_camera_flight_to_segment_parser(self):
         args = self._job_args(
             [

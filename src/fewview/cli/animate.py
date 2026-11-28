@@ -11,6 +11,7 @@ import numpy as np
 
 from fewview.cli import add_logo_argument
 from fewview import (
+    OPACITY_PROFILES,
     available_color_schemes,
     choose_max_delay,
     estimate_waveform_period,
@@ -94,7 +95,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--opacity",
         type=float,
         default=None,
-        help="max opacity; defaults to 0.55 for flux, 0.30 for shells, and 0.11 otherwise",
+        help="max opacity; defaults to 0.55 for flux, 0.30 for shells and flux_layers, and 0.11 otherwise",
     )
     parser.add_argument("--shell-count", type=int, default=7)
     parser.add_argument("--shell-min", type=float, default=0.10)
@@ -116,8 +117,9 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument(
         "--opacity-profile",
-        choices=("soft", "bands", "shells", "flux"),
-        default="soft",
+        choices=OPACITY_PROFILES,
+        default=None,
+        help="defaults to flux_layers for energy_flux and soft otherwise",
     )
     parser.add_argument(
         "--color-scheme",

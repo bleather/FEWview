@@ -16,6 +16,7 @@ from pathlib import Path
 import numpy as np
 
 from fewview import (
+    OPACITY_PROFILES,
     available_color_schemes,
     choose_max_delay,
     estimate_waveform_period,
@@ -23,6 +24,7 @@ from fewview import (
 )
 
 from fewview._archive import load_mode_waveform
+from fewview._core import _resolve_opacity_profile
 from fewview.cli import SEGMENT_RENDER_VERSION, add_logo_argument
 
 LOGGER = logging.getLogger("fewview.cli.cluster_segment")
@@ -89,8 +91,9 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--outer-window-fraction", type=float, default=0.10)
     parser.add_argument(
         "--opacity-profile",
-        choices=("soft", "bands", "shells", "flux"),
-        default="shells",
+        choices=OPACITY_PROFILES,
+        default=None,
+        help="defaults to flux_layers for energy_flux and shells otherwise",
     )
     parser.add_argument(
         "--color-scheme",
@@ -192,6 +195,9 @@ def build_parser() -> argparse.ArgumentParser:
 
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
+    args.opacity_profile = _resolve_opacity_profile(
+        args.component, args.opacity_profile, default="shells"
+    )
     logging.basicConfig(level=logging.INFO, format="%(levelname)s: %(message)s")
     segment_index = args.segment_index
     if segment_index is None:

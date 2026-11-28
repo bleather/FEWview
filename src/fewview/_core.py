@@ -29,7 +29,7 @@ from ._credit import Logo, add_figure_credit, add_volume_credit, prepare_frame_l
 AngularPattern = Literal["line_of_sight", "quadrupole", "mode_resolved"]
 VolumeComponent = Literal["plus", "cross", "amplitude", "energy_flux"]
 VolumeRenderStyle = Literal["cinematic", "contours"]
-VolumeOpacityProfile = Literal["soft", "bands", "shells", "flux"]
+VolumeOpacityProfile = Literal["soft", "bands", "shells", "flux", "flux_layers"]
 VolumeCameraView = Literal["oblique", "face_on"]
 VolumePresentation = Literal["balanced", "dramatic", "shells_dramatic"]
 ModeAngularSampling = Literal["cartesian", "spherical"]
@@ -89,7 +89,19 @@ _SECONDARY_BODY_SCALE = 0.33
 # the broad ``soft``/``bands`` fronts to read at a comparable brightness.
 _SHELLS_DEFAULT_OPACITY = 0.30
 _FLUX_DEFAULT_OPACITY = 0.55
+_FLUX_LEVELS_DB = (-21.0, -15.0, -9.0, -3.0)
+_FLUX_LEVEL_STRENGTHS = (0.13, 0.29, 0.60, 1.0)
 _DEFAULT_OPACITY = 0.11
+
+
+def _resolve_opacity_profile(
+    component: VolumeComponent,
+    profile: VolumeOpacityProfile | None,
+    default: VolumeOpacityProfile = "soft",
+) -> VolumeOpacityProfile:
+    if profile is not None:
+        return profile
+    return "flux_layers" if component == "energy_flux" else default
 
 
 def _resolve_opacity(opacity, opacity_profile):
@@ -97,7 +109,7 @@ def _resolve_opacity(opacity, opacity_profile):
 
     if opacity is not None:
         return opacity
-    if opacity_profile == "shells":
+    if opacity_profile in ("shells", "flux_layers"):
         return _SHELLS_DEFAULT_OPACITY
     if opacity_profile == "flux":
         return _FLUX_DEFAULT_OPACITY
@@ -1617,14 +1629,14 @@ def _validate_volume_presentation(
     opacity_profile: VolumeOpacityProfile,
     camera_view: VolumeCameraView,
 ) -> None:
-    if opacity_profile not in ("soft", "bands", "shells", "flux"):
+    if opacity_profile not in ("soft", "bands", "shells", "flux", "flux_layers"):
         raise ValueError(
-            "opacity_profile must be 'soft', 'bands', 'shells', or 'flux'"
+            "opacity_profile must be 'soft', 'bands', 'shells', 'flux', or 'flux_layers'"
         )
     if opacity_profile == "shells" and component not in ("plus", "cross"):
         raise ValueError("the shells opacity profile requires plus or cross strain")
-    if opacity_profile == "flux" and component != "energy_flux":
-        raise ValueError("the flux opacity profile requires energy_flux")
+    if opacity_profile in ("flux", "flux_layers") and component != "energy_flux":
+        raise ValueError(f"the {opacity_profile} opacity profile requires energy_flux")
     if camera_view not in ("oblique", "face_on"):
         raise ValueError("camera_view must be 'oblique' or 'face_on'")
 
@@ -1739,7 +1751,7 @@ def render_volume(
     screenshot: Optional[PathLike] = None,
     show: bool = True,
     style: VolumeRenderStyle = "cinematic",
-    opacity_profile: VolumeOpacityProfile = "soft",
+    opacity_profile: VolumeOpacityProfile | None = None,
     color_scheme: VolumeColorScheme = "magma",
     presentation: VolumePresentation = "balanced",
     color_exposure: Optional[float] = None,
@@ -1791,9 +1803,11 @@ def render_volume(
         show: Open the interactive PyVista window.
         style: ``"cinematic"`` for ray-cast volume rendering or ``"contours"``
             for the former diagnostic isosurface view.
-        opacity_profile: ``"soft"`` or ``"bands"`` for the generic mappings,
+        opacity_profile: Defaults to ``"flux_layers"`` for energy flux and ``"soft"``
+            otherwise. Use ``"soft"`` or ``"bands"`` for the generic mappings,
             ``"shells"`` for positive signed-strain bands, or ``"flux"`` for a
-            gamma-scaled energy-flux volume.
+            gamma-scaled energy-flux volume. Use ``"flux_layers"`` for four translucent
+            levels of relative flux on a logarithmic scale.
         color_scheme: Magma-based or alternative Matplotlib colour palette.
         presentation: ``"balanced"`` preserves the restrained scientific
             styling; ``"dramatic"`` adds magma-oriented glow;
@@ -1804,7 +1818,7 @@ def render_volume(
         background_color: Optional Matplotlib-compatible render background.
         opacity: Maximum opacity in the transfer function. ``None`` (the
             default) applies a profile-aware value: 0.55 for ``flux``, 0.30 for
-            ``shells``, and 0.11 otherwise.
+            ``shells`` and ``flux_layers``, and 0.11 otherwise.
         shell_count: Number of translucent positive-strain level sheets.
         shell_min: Normalized strain at the first shell.
         shell_max: Normalized strain at the final shell.
@@ -1850,6 +1864,7 @@ def render_volume(
         The configured ``pyvista.Plotter``.
     """
 
+    opacity_profile = _resolve_opacity_profile(component, opacity_profile)
     if image_scale < 1:
         raise ValueError("image_scale must be at least 1")
     if waveform is not None:
@@ -1986,6 +2001,7 @@ def _build_volume_scene(
             plotter,
             grid,
             field,
+            opacity_profile=opacity_profile,
             component=component,
             color_scheme=color_scheme,
             color_exposure=resolved_presentation.color_exposure,
@@ -2030,13 +2046,16 @@ def _build_volume_scene(
             blending="composite",
             mapper="gpu",
             opacity_unit_distance=resolved_opacity_distance,
-            shade=resolved_presentation.shade,
+            shade=resolved_presentation.shade and opacity_profile != "flux_layers",
             ambient=resolved_presentation.ambient,
             diffuse=resolved_presentation.diffuse,
             specular=resolved_presentation.specular,
             specular_power=12.0,
             show_scalar_bar=show_scalar_bar,
-            scalar_bar_args={"title": component.replace("_", " ")},
+            scalar_bar_args={
+                "title": "Relative flux (dB)" if opacity_profile == "flux_layers"
+                else component.replace("_", " ")
+            },
         )
         actor.prop.interpolation_type = "linear"
         # VTK's GPU ray caster defaults to a sample distance of 1.0 *world*
@@ -2044,7 +2063,13 @@ def _build_volume_scene(
         # per ray, misses the tapered outer shell, and clips the ball into a
         # lopsided blob. Deriving the step from the grid spacing keeps the
         # sampling correct at any ``resolution``.
-        actor.mapper.SetLockSampleDistanceToInputSpacing(1)
+        if opacity_profile == "flux_layers":
+            # Thin level surfaces can fall between ray samples during camera motion.
+            actor.mapper.SetAutoAdjustSampleDistances(0)
+            actor.mapper.SetLockSampleDistanceToInputSpacing(0)
+            actor.mapper.SetSampleDistance(0.35 * min(grid.spacing))
+        else:
+            actor.mapper.SetLockSampleDistanceToInputSpacing(1)
         volume_actor = actor
 
     if resolved_presentation.starfield and resolved_presentation.star_count > 0:
@@ -2628,7 +2653,7 @@ def render_mode_frame(
     angular_sampling: ModeAngularSampling = "cartesian",
     inner_window_fraction: float = 0.025,
     outer_window_fraction: float = 0.05,
-    opacity_profile: VolumeOpacityProfile = "soft",
+    opacity_profile: VolumeOpacityProfile | None = None,
     color_scheme: VolumeColorScheme = "magma",
     presentation: VolumePresentation = "balanced",
     color_exposure: Optional[float] = None,
@@ -2683,6 +2708,7 @@ def render_mode_frame(
     """
 
     output = Path(screenshot)
+    opacity_profile = _resolve_opacity_profile(component, opacity_profile)
     _validate_volume_presentation(component, opacity_profile, camera_view)
     _validate_flux_mode_combination(flux_mode_combination)
     resolved_presentation = _resolve_volume_presentation(
@@ -2885,7 +2911,7 @@ def render_mode_animation(
     angular_sampling: ModeAngularSampling = "cartesian",
     inner_window_fraction: float = 0.025,
     outer_window_fraction: float = 0.05,
-    opacity_profile: VolumeOpacityProfile = "soft",
+    opacity_profile: VolumeOpacityProfile | None = None,
     color_scheme: VolumeColorScheme = "magma",
     presentation: VolumePresentation = "balanced",
     color_exposure: Optional[float] = None,
@@ -2988,6 +3014,7 @@ def render_mode_animation(
     """
 
     output = Path(filename)
+    opacity_profile = _resolve_opacity_profile(component, opacity_profile)
     _validate_volume_presentation(component, opacity_profile, camera_view)
     _validate_flux_mode_combination(flux_mode_combination)
     resolved_presentation = _resolve_volume_presentation(
@@ -3409,7 +3436,29 @@ def _add_contour_render(
     color_exposure: float,
     opacity: float,
     show_scalar_bar: bool,
+    opacity_profile: VolumeOpacityProfile = "soft",
 ) -> None:
+    if opacity_profile == "flux_layers":
+        name = "Relative flux (dB)"
+        db, clim = _normalize_render_field(
+            field, component, opacity_profile=opacity_profile
+        )
+        grid.point_data[name] = db.ravel(order="F")
+        contours = grid.contour(isosurfaces=_FLUX_LEVELS_DB, scalars=name)
+        if contours.n_points:
+            alpha = np.interp(
+                np.linspace(*clim, 256), _FLUX_LEVELS_DB, _FLUX_LEVEL_STRENGTHS
+            )
+            plotter.enable_depth_peeling(number_of_peels=16)
+            plotter.add_mesh(
+                contours, scalars=name, clim=clim,
+                opacity=np.rint(255 * opacity * alpha).astype(np.uint8),
+                cmap=_volume_colormap(component, color_scheme, color_exposure=color_exposure),
+                smooth_shading=True, ambient=0.30, diffuse=0.72,
+                specular=0.40, specular_power=28, show_scalar_bar=show_scalar_bar,
+            )
+        return
+
     maximum = float(np.max(np.abs(field)))
     if component in ("amplitude", "energy_flux"):
         levels = maximum * np.array([0.22, 0.42, 0.68])
@@ -3498,6 +3547,11 @@ def _normalize_render_field(
     # in the opacity transfer function.
     if opacity_profile == "shells":
         return np.clip(field / scale, 0.0, 1.0), (0.0, 1.0)
+
+    if opacity_profile == "flux_layers":
+        # Flux is a power. Keep zero transparent and map the top 30 dB onto the LUT.
+        relative = np.clip(field / scale, 0.001, 1.0)
+        return 10.0 * np.log10(relative), (-30.0, 0.0)
 
     # The flux profile renders the coherent energy flux |dh/dt|^2, which spans
     # a huge spatial range: it plunges toward zero twice per wave cycle and so
@@ -3601,6 +3655,17 @@ def _wavefront_opacity_transfer(
         return np.asarray(
             np.clip(255.0 * alpha, 0.0, 255.0), dtype=np.uint8
         )
+
+    if profile == "flux_layers":
+        db = np.linspace(-30.0, 0.0, n_colors)
+        centers = np.array(_FLUX_LEVELS_DB)
+        strengths = np.array(_FLUX_LEVEL_STRENGTHS)
+        offset = db[:, None] - centers
+        # Soft skirts retain depth around each narrow iso-flux surface.
+        sheets = np.exp(-0.5 * (offset / 0.52) ** 2)
+        skirts = np.exp(-0.5 * (offset / 1.45) ** 2)
+        alpha = np.max((0.86 * sheets + 0.14 * skirts) * strengths, axis=1)
+        return np.rint(255.0 * maximum_opacity * alpha).astype(np.uint8)
 
     if profile == "flux":
         if not 0.0 <= flux_threshold < 1.0:

@@ -12,7 +12,8 @@ import textwrap
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from fewview import available_color_schemes
+from fewview import OPACITY_PROFILES, available_color_schemes
+from fewview._core import _resolve_opacity_profile
 from fewview.cli import SEGMENT_RENDER_VERSION, add_logo_argument
 
 
@@ -267,8 +268,9 @@ def build_parser() -> argparse.ArgumentParser:
     render.add_argument("--outer-window-fraction", type=float, default=0.10)
     render.add_argument(
         "--opacity-profile",
-        choices=("soft", "bands", "shells", "flux"),
-        default="shells",
+        choices=OPACITY_PROFILES,
+        default=None,
+        help="defaults to flux_layers for energy_flux and shells otherwise",
     )
     render.add_argument(
         "--color-scheme",
@@ -445,7 +447,7 @@ def _worker_arguments(
         "--outer-window-fraction",
         str(args.outer_window_fraction),
         "--opacity-profile",
-        args.opacity_profile,
+        _resolve_opacity_profile(args.component, args.opacity_profile, default="shells"),
         "--color-scheme",
         args.color_scheme,
         "--presentation",
@@ -559,6 +561,9 @@ def _run_fingerprint(args, render_keys, modes, mode_stat, style_bytes=None):
 
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
+    args.opacity_profile = _resolve_opacity_profile(
+        args.component, args.opacity_profile, default="shells"
+    )
     # Resolve the movie length down to a frame count before it reaches the run
     # fingerprint and the worker, so --duration 60 and the --frames it implies
     # describe the same render and reuse the same segment directory.

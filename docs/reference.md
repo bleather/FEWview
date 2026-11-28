@@ -59,6 +59,20 @@ For the coherent flux proxy the field is the squared magnitude of the strain
 time derivative. Normalisation and radial tapering control the display, so the
 brightness in the rendered image has no absolute flux units.
 
+Energy-flux renders use `flux_layers` by default. Select `component="energy_flux"`
+in Python, `--component energy_flux` in animations, or `--render-component energy_flux`
+in `fewview-render`. Set `opacity_profile="flux"` explicitly for the thresholded view.
+The four sheets mark −21, −15, −9 and −3 dB relative to the renderer's
+reference flux. Each 6 dB step represents about four times the flux.
+Stills use the positive field's 99.9th percentile as the reference; movies
+use a common reference across their normalization frames. The `opacity`
+setting controls how clearly you can see through the outer sheets.
+For a sculpted still with directional lighting on those same four surfaces,
+use `render_volume(..., style="contours", opacity_profile="flux_layers", component="energy_flux")`
+or add `--render-style contours` to `fewview-render`.
+
+![Thresholded and layered flux from the same eccentric Kerr inspiral, shown at the same time and viewing angle.](images/flux-layers-comparison.png)
+
 Stills and movies draw both bodies and the orbital trail by default. In Python,
 set `show_bodies=False` and `show_trajectory=False` to render an older waveform
 without trajectory arrays. The CLI equivalents are `--no-bodies --no-trajectory`.

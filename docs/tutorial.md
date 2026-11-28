@@ -113,8 +113,9 @@ fv.render_mode_frame(
 ## 5. A different field: energy flux
 
 The looks above render the strain (`component="plus"`), but FEWview can also
-show the outgoing energy flux `|dh/dt|²`. Pair `component="energy_flux"` with
-`opacity_profile="flux"`: the profile keeps the dim troughs between wavefronts
+show the outgoing energy flux `|dh/dt|²`. Selecting `component="energy_flux"`
+uses translucent layers at four relative flux levels. The example below selects
+the thresholded profile explicitly. It keeps the dim troughs between wavefronts
 transparent and lets only the bright crests turn solid, so the flux reads as a
 set of nested luminous shells with the lower-flux regions showing through instead
 of a filled ball. It looks best with `presentation="shells_dramatic"` and an
@@ -136,7 +137,7 @@ fv.render_mode_frame(
 
 ![Oblique view of the energy flux proxy in the plasma palette.](images/gallery-flux-plasma.png)
 
-Two settings control the flux display. `flux_threshold` sets how bright a crest must be
+Two settings control this thresholded profile. `flux_threshold` sets how bright a crest must be
 before it becomes solid (raise it to isolate the brightest lobes), and
 `flux_gamma` lifts the dim inter-crest flux into the bright half of the colour
 map. The defaults (`0.35` and `0.6`) are tuned for these EMRI fluxes.
@@ -221,7 +222,7 @@ fv.render_mode_animation(
 | knob | options | notes |
 | --- | --- | --- |
 | `component` | `plus`, `cross`, `amplitude`, `energy_flux` | `cross` is zero on the equatorial plane; `amplitude` is basis-independent |
-| `opacity_profile` | `soft`, `bands`, `shells`, `flux` | `shells` needs `plus`/`cross`; `flux` needs `energy_flux` |
+| `opacity_profile` | `soft`, `bands`, `shells`, `flux`, `flux_layers` | `shells` uses signed strain. Both flux profiles use `energy_flux`. |
 | `color_scheme` | `plasma`, `rainbow`, `ice`, etc. | `fv.available_color_schemes()` lists them |
 | `presentation` | `balanced`, `dramatic`, `shells_dramatic` | preset lighting, exposure, starfield |
 | `camera_view` | `oblique`, `face_on` | `face_on` looks down the spin axis |

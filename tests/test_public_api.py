@@ -69,7 +69,7 @@ class PublicApiTest(unittest.TestCase):
 
     def test_opacity_profiles_and_presentations(self):
         self.assertEqual(
-            fewview.OPACITY_PROFILES, ("soft", "bands", "shells", "flux")
+            fewview.OPACITY_PROFILES, ("soft", "bands", "shells", "flux", "flux_layers")
         )
         self.assertIn("shells_dramatic", fewview.PRESENTATIONS)
 

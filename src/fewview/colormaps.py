@@ -27,6 +27,8 @@ The **opacity profile** decides how scalar values map to transparency:
 ``flux``
     Gamma-scaled energy flux. Requires the ``energy_flux``
     component.
+``flux_layers``
+    Translucent levels of relative energy flux on a decibel scale.
 """
 
 from __future__ import annotations
@@ -34,7 +36,7 @@ from __future__ import annotations
 from ._core import _MATPLOTLIB_COLOR_SCHEMES, _VOLUME_COLOR_SCHEMES
 
 #: Opacity profiles accepted by the renderers.
-OPACITY_PROFILES: tuple[str, ...] = ("soft", "bands", "shells", "flux")
+OPACITY_PROFILES: tuple[str, ...] = ("soft", "bands", "shells", "flux", "flux_layers")
 
 #: Presentation presets accepted by the renderers.
 PRESENTATIONS: tuple[str, ...] = ("balanced", "dramatic", "shells_dramatic")

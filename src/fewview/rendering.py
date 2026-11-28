@@ -12,7 +12,7 @@ Three entry points, in increasing order of capability:
   scale fixed for a flicker-free movie.
 
 Appearance is controlled by an ``opacity_profile`` (``"soft"``, ``"bands"``,
-``"shells"`` or ``"flux"``), a ``color_scheme`` (see
+``"shells"``, ``"flux"`` or ``"flux_layers"``), a ``color_scheme`` (see
 :mod:`fewview.colormaps`) and a ``presentation`` preset (``"balanced"``,
 ``"dramatic"`` or ``"shells_dramatic"``).
 """
